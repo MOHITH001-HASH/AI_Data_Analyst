@@ -68,7 +68,8 @@ class OTPService:
         smtp_pwd = os.getenv("SMTP_PASSWORD")
         
         if not smtp_user or not smtp_pwd:
-            return False, "SMTP credentials not configured in environment (.env). Please provide SMTP_USER and SMTP_PASSWORD."
+            logger.warning(f"DEV MODE: SMTP credentials missing. Simulating email to {receiver_email}. OTP is: {otp}")
+            return True, f"DEV MODE: Email simulated. Your test OTP is: {otp}"
 
         msg = MIMEMultipart()
         msg['From'] = smtp_user

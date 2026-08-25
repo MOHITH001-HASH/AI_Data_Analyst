@@ -105,14 +105,15 @@ def forgot_password_modal():
                 if success:
                     st.session_state.reset_email_target = reset_email
                     st.session_state.reset_stage = 2
-                    st.rerun()
+                    st.session_state.otp_msg = msg
+                    st.rerun(scope="fragment")
                 else:
                     st.error(msg)
             else:
                 st.error("Email not found in our system.")
                 
     elif st.session_state.reset_stage == 2:
-        st.info(f"OTP sent to {st.session_state.reset_email_target}")
+        st.info(st.session_state.get("otp_msg", f"OTP sent to {st.session_state.reset_email_target}"))
         entered_otp = st.text_input("Enter 6-digit OTP")
         new_pwd = st.text_input("Enter New Password", type="password")
         
@@ -171,7 +172,8 @@ def forgot_password_modal():
                 otp_code = auth_engine.generate_and_store_otp(target_email)
                 success, msg = auth_engine.send_otp_email(target_email, otp_code)
                 if success:
-                    st.success("A new OTP has been sent!")
+                    st.session_state.otp_msg = msg
+                    st.rerun(scope="fragment")
                 else:
                     st.error(msg)
         with col3:
@@ -730,7 +732,7 @@ if st.button("Analyze") and query:
             with st.spinner("Analyzing..."):
                 try:
                     response = client.models.generate_content(
-                        model='gemini-2.5-flash',
+                        model='gemini-3.6-flash',
                         contents=prompt
                     )
                     
@@ -778,7 +780,7 @@ if st.button("Analyze") and query:
             with st.spinner("Analyzing..."):
                 try:
                     response = client.models.generate_content(
-                        model='gemini-2.5-flash',
+                        model='gemini-3.6-flash',
                         contents=prompt
                     )
                     
