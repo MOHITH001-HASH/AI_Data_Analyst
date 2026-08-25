@@ -1,0 +1,43 @@
+# --- Security (CRITICAL) ---
+# Ignore environment variables and API keys
+.env
+.streamlit/secrets.toml
+
+# --- Python Basics ---
+# Ignore compiled files and cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# --- Virtual Environments ---
+# Ignore the folder where you installed libraries
+venv/
+env/
+.venv/
+
+# --- Project Specific Data ---
+# Ignore the dummy data and local databases
+*.csv
+*.xlsx
+*.db
+*.sqlite
+*.sqlite3
+
+# Specific files we created in generate_data.py
+sales.csv
+sales.db
+temp.db
+temp_db.sqlite
+
+# --- PandasAI ---
+# Ignore PandasAI cache and logs
+pandasai.log
+cache/
+*pandasai*
+
+# --- IDE & OS ---
+# Ignore system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
