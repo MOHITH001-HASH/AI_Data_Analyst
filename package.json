@@ -4,8 +4,8 @@
   "description": "Python Export Only",
   "scripts": {
     "install:python": "curl -sS https://bootstrap.pypa.io/get-pip.py | python3 && python3 -m pip install -r requirements.txt",
-    "dev": "npm run install:python && python3 -m streamlit run app.py --server.port 3000 --server.address 0.0.0.0 --server.headless true --server.enableCORS false --server.enableXsrfProtection false",
+    "dev": "npm run install:python && python3 -m streamlit run app.py --server.port 3000 --server.address 0.0.0.0 --server.headless true --server.enableCORS false --server.enableXsrfProtection false --browser.gatherUsageStats false",
     "build": "npm run install:python",
-    "start": "python3 -m streamlit run app.py --server.port 3000 --server.address 0.0.0.0 --server.headless true --server.enableCORS false --server.enableXsrfProtection false"
+    "start": "python3 -m streamlit run app.py --server.port 3000 --server.address 0.0.0.0 --server.headless true --server.enableCORS false --server.enableXsrfProtection false --browser.gatherUsageStats false"
   }
 }
