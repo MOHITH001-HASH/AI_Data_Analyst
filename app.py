@@ -5,19 +5,38 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import os
 import hashlib
+import base64
+import tempfile
+from io import BytesIO
+from fpdf import FPDF
 from google import genai
 from functools import reduce
+from otp_service import OTPService
 
 # Page configuration
-st.set_page_config(page_title="Alethelyte", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Alethelyte", layout="wide")
 
-st.title("📊 Alethelyte")
+st.title("Alethelyte")
 st.write("Upload and analyze data using natural language queries and dynamic visualizations.")
 
-# --- Hide Streamlit Default UI Elements ---
+# --- Custom Styling & Fonts ---
 st.markdown("""
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+
+/* Apply custom font to the entire app */
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+/* Hide Streamlit default input instructions */
 div[data-testid="InputInstructions"] { display: none !important; }
+
+/* Refine button styling */
+.stButton>button {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 500;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -58,6 +77,109 @@ if "logged_in_email" not in st.session_state:
 if "checkout_intent" not in st.session_state:
     st.session_state.checkout_intent = None
 
+@st.dialog("Reset Password")
+def forgot_password_modal():
+    auth_engine = OTPService()
+    
+    if "reset_stage" not in st.session_state:
+        st.session_state.reset_stage = 1
+        
+    if st.session_state.reset_stage == 1:
+        st.write("Enter your email to receive a 6-digit OTP.")
+        reset_email = st.text_input("Registered Email")
+        if st.button("Send OTP"):
+            if not reset_email:
+                st.error("Please enter an email.")
+                return
+            
+            # Use a quick check if user exists in the DB first before sending OTP
+            conn = sqlite3.connect("users.db")
+            c = conn.cursor()
+            c.execute("SELECT id FROM users_v2 WHERE email=?", (reset_email,))
+            exists = c.fetchone()
+            conn.close()
+            
+            if exists:
+                otp_code = auth_engine.generate_and_store_otp(reset_email)
+                success, msg = auth_engine.send_otp_email(reset_email, otp_code)
+                if success:
+                    st.session_state.reset_email_target = reset_email
+                    st.session_state.reset_stage = 2
+                    st.rerun()
+                else:
+                    st.error(msg)
+            else:
+                st.error("Email not found in our system.")
+                
+    elif st.session_state.reset_stage == 2:
+        st.info(f"OTP sent to {st.session_state.reset_email_target}")
+        entered_otp = st.text_input("Enter 6-digit OTP")
+        new_pwd = st.text_input("Enter New Password", type="password")
+        
+        import re
+        has_len = len(new_pwd) >= 8
+        has_upper = bool(re.search(r"[A-Z]", new_pwd))
+        has_lower = bool(re.search(r"[a-z]", new_pwd))
+        has_digit = bool(re.search(r"\d", new_pwd))
+        has_special = bool(re.search(r"[!@#$%^&*(),.?\":{}|<>]", new_pwd))
+        
+        score = sum([has_len, has_upper, has_lower, has_digit, has_special]) if new_pwd else 0
+        is_strong = (score == 5)
+        
+        if new_pwd:
+            labels = ["Very Weak", "Weak", "Fair", "Good", "Strong", "Very Strong"]
+            st.progress(score / 5.0, text=f"Password Strength: {labels[score]}")
+            
+        if not is_strong:
+            reqs = []
+            if not has_len: reqs.append("8+ chars")
+            if not has_upper: reqs.append("Uppercase")
+            if not has_lower: reqs.append("Lowercase")
+            if not has_digit: reqs.append("Number")
+            if not has_special: reqs.append("Special symbol")
+            st.caption(f"⚠️ Requires: {', '.join(reqs)}")
+        else:
+            st.caption("✅ Password meets all security requirements.")
+        
+        msg_placeholder = st.empty()
+        
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            if st.button("Verify & Reset", use_container_width=True, disabled=(not is_strong or not entered_otp)):
+                if not entered_otp or not new_pwd:
+                    msg_placeholder.error("⚠️ Please fill in both fields.")
+                else:
+                    with st.spinner("Verifying OTP securely..."):
+                        import time
+                        time.sleep(1.5) # Create a tangible visual loading state for security ops
+                        is_valid, verify_msg = auth_engine.verify_otp(st.session_state.reset_email_target, entered_otp)
+                        if is_valid:
+                            reset_success, reset_msg = auth_engine.reset_password(st.session_state.reset_email_target, new_pwd)
+                            if reset_success:
+                                msg_placeholder.success("✅ Password reset successfully! You can now log in.")
+                                time.sleep(1.5)
+                                st.session_state.reset_stage = 1
+                                st.session_state.reset_email_target = None
+                                st.rerun()
+                            else:
+                                msg_placeholder.error(f"❌ Error: {reset_msg}")
+                        else:
+                            msg_placeholder.error(f"❌ Verification Failed: {verify_msg}")
+        with col2:
+            if st.button("Resend OTP", use_container_width=True):
+                target_email = st.session_state.reset_email_target
+                otp_code = auth_engine.generate_and_store_otp(target_email)
+                success, msg = auth_engine.send_otp_email(target_email, otp_code)
+                if success:
+                    st.success("A new OTP has been sent!")
+                else:
+                    st.error(msg)
+        with col3:
+            if st.button("Cancel", use_container_width=True):
+                st.session_state.reset_stage = 1
+                st.session_state.reset_email_target = None
+                st.rerun()
+
 if st.session_state.logged_in_email is None:
     st.subheader("Login / Register")
     tab1, tab2 = st.tabs(["Login", "Register"])
@@ -65,17 +187,23 @@ if st.session_state.logged_in_email is None:
     with tab1:
         log_email = st.text_input("Email", key="log_email")
         log_pwd = st.text_input("Password", type="password", key="log_pwd")
-        if st.button("Login"):
-            conn = sqlite3.connect("users.db")
-            c = conn.cursor()
-            c.execute("SELECT password FROM users_v2 WHERE email=?", (log_email,))
-            row = c.fetchone()
-            conn.close()
-            if row and row[0] == hash_pwd(log_pwd):
-                st.session_state.logged_in_email = log_email
-                st.rerun()
-            else:
-                st.error("Invalid credentials.")
+        
+        col1, col2 = st.columns([1, 1])
+        with col1:
+            if st.button("Login"):
+                conn = sqlite3.connect("users.db")
+                c = conn.cursor()
+                c.execute("SELECT password FROM users_v2 WHERE email=?", (log_email,))
+                row = c.fetchone()
+                conn.close()
+                if row and row[0] == hash_pwd(log_pwd):
+                    st.session_state.logged_in_email = log_email
+                    st.rerun()
+                else:
+                    st.error("Invalid credentials.")
+        with col2:
+            if st.button("Forgot Password?", type="secondary"):
+                forgot_password_modal()
                 
     with tab2:
         reg_email = st.text_input("Email", key="reg_email")
@@ -95,6 +223,7 @@ if st.session_state.logged_in_email is None:
                 st.error("Email already exists.")
             finally:
                 conn.close()
+                
     st.stop()
 
 # --- Fetch Logged In User Data ---
@@ -359,6 +488,49 @@ with tab2:
 data = st.session_state.active_data
 current_source = st.session_state.source_type
 
+if data is not None and not data.empty:
+    st.divider()
+    st.subheader("📊 Interactive Statistics Dashboard")
+    
+    tab_num, tab_cat = st.tabs(["🔢 Numerical Metrics", "🔠 Categorical Frequencies"])
+    
+    with tab_num:
+        numeric_df = data.select_dtypes(include='number')
+        if not numeric_df.empty:
+            stats_df = pd.DataFrame({
+                "Mean": numeric_df.mean(),
+                "Median": numeric_df.median(),
+                "Std Dev": numeric_df.std(),
+                "Min": numeric_df.min(),
+                "Max": numeric_df.max(),
+                "Missing Values": numeric_df.isna().sum()
+            }).round(2)
+            st.dataframe(stats_df, use_container_width=True)
+        else:
+            st.info("No numerical columns found in this dataset.")
+            
+    with tab_cat:
+        cat_df = data.select_dtypes(include=['object', 'category', 'bool'])
+        if not cat_df.empty:
+            cols = st.columns(3)
+            for idx, col in enumerate(cat_df.columns):
+                val_counts = data[col].value_counts(normalize=True).head(5) * 100
+                freq_df = pd.DataFrame({
+                    "Value": val_counts.index.astype(str),
+                    "Percentage (%)": val_counts.values.round(1)
+                })
+                with cols[idx % 3]:
+                    st.markdown(f"**{col[:20]}**")
+                    st.dataframe(freq_df, hide_index=True, use_container_width=True)
+        else:
+            st.info("No categorical or text columns found in this dataset.")
+            
+def save_plot_state(fig, title):
+    buf = BytesIO()
+    fig.savefig(buf, format="png")
+    st.session_state.current_plot_bytes = buf.getvalue()
+    st.session_state.current_plot_title = title
+
 # --- Visualization Sidebar ---
 if data is not None and not data.empty:
     st.sidebar.header("📊 Data Visualization")
@@ -377,22 +549,26 @@ if data is not None and not data.empty:
             if chart_type == "Histogram":
                 col = st.sidebar.selectbox("Select Column", numeric_cols)
                 if st.sidebar.button("Generate Histogram"):
-                    st.subheader(f"Histogram of {col}")
+                    title = f"Histogram of {col}"
+                    st.subheader(title)
                     fig, ax = plt.subplots(figsize=(8, 5))
                     sns.histplot(data[col], kde=True, ax=ax)
                     st.pyplot(fig)
+                    save_plot_state(fig, title)
                     
             elif chart_type == "Boxplot":
                 y_col = st.sidebar.selectbox("Select Numeric Column (Y-axis)", numeric_cols)
                 x_col = st.sidebar.selectbox("Select Grouping Column (X-axis) - Optional", ["None"] + all_cols)
                 if st.sidebar.button("Generate Boxplot"):
-                    st.subheader(f"Boxplot of {y_col}" + (f" grouped by {x_col}" if x_col != "None" else ""))
+                    title = f"Boxplot of {y_col}" + (f" grouped by {x_col}" if x_col != "None" else "")
+                    st.subheader(title)
                     fig, ax = plt.subplots(figsize=(8, 5))
                     if x_col != "None":
                         sns.boxplot(data=data, x=x_col, y=y_col, ax=ax)
                     else:
                         sns.boxplot(y=data[y_col], ax=ax)
                     st.pyplot(fig)
+                    save_plot_state(fig, title)
                     
             elif chart_type == "Scatterplot":
                 x_col = st.sidebar.selectbox("Select X-axis", numeric_cols)
@@ -400,10 +576,130 @@ if data is not None and not data.empty:
                 y_col = st.sidebar.selectbox("Select Y-axis", numeric_cols, index=default_y_index)
                 
                 if st.sidebar.button("Generate Scatterplot"):
-                    st.subheader(f"Scatterplot: {x_col} vs {y_col}")
+                    title = f"Scatterplot: {x_col} vs {y_col}"
+                    st.subheader(title)
                     fig, ax = plt.subplots(figsize=(8, 5))
                     sns.scatterplot(data=data, x=x_col, y=y_col, ax=ax)
                     st.pyplot(fig)
+                    save_plot_state(fig, title)
+
+    # --- Export & Reports ---
+    st.sidebar.divider()
+    st.sidebar.header("📥 Export & Reports")
+    
+    st.sidebar.subheader("Report Options")
+    include_skewness = st.sidebar.checkbox("Include Skewness", value=False)
+    include_kurtosis = st.sidebar.checkbox("Include Kurtosis", value=False)
+    include_variance = st.sidebar.checkbox("Include Variance", value=False)
+    
+    st.sidebar.subheader("Downloads")
+    
+    # Excel Export (Bypassing iframe limitations with base64)
+    excel_buf = BytesIO()
+    data.to_excel(excel_buf, index=False, engine='openpyxl')
+    excel_bytes = excel_buf.getvalue()
+    b64_excel = base64.b64encode(excel_bytes).decode()
+    excel_href = f'<a href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,{b64_excel}" download="alethelyte_data.xlsx">📊 Click here to download Data as Excel</a>'
+    st.sidebar.markdown(excel_href, unsafe_allow_html=True)
+    st.sidebar.write("") # spacing
+    
+    # PDF Export
+    if st.sidebar.button("Generate PDF Report"):
+        with st.spinner("Generating PDF..."):
+            pdf = FPDF()
+            pdf.add_page()
+            
+            # Title
+            pdf.set_font("Helvetica", style="B", size=16)
+            pdf.cell(0, 10, txt="Alethelyte Data Analysis Report", ln=True, align='C')
+            pdf.ln(5)
+            
+            # Dataset Info
+            pdf.set_font("Helvetica", style="B", size=12)
+            pdf.cell(0, 8, txt="Dataset Overview", ln=True)
+            pdf.set_font("Helvetica", size=11)
+            pdf.cell(0, 8, txt=f"Total Rows: {data.shape[0]:,}", ln=True)
+            pdf.cell(0, 8, txt=f"Total Columns: {data.shape[1]}", ln=True)
+            pdf.ln(5)
+            
+            # Summary Stats (Numeric)
+            pdf.set_font("Helvetica", style="B", size=12)
+            pdf.cell(0, 8, txt="Summary Statistics (Numeric)", ln=True)
+            pdf.set_font("Helvetica", size=9)
+            
+            numeric_df = data.select_dtypes(include='number')
+            if not numeric_df.empty:
+                for col in numeric_df.columns:
+                    col_mean = numeric_df[col].mean()
+                    col_median = numeric_df[col].median()
+                    col_std = numeric_df[col].std()
+                    col_min = numeric_df[col].min()
+                    col_max = numeric_df[col].max()
+                    stats_str = f"{col[:15]} | Mean: {col_mean:.2f} | Median: {col_median:.2f} | Std: {col_std:.2f} | Min: {col_min:.2f} | Max: {col_max:.2f}"
+                    pdf.cell(0, 6, txt=stats_str, ln=True)
+
+            # Categorical Stats
+            cat_df = data.select_dtypes(include=['object', 'category', 'bool'])
+            if not cat_df.empty:
+                pdf.ln(5)
+                pdf.set_font("Helvetica", style="B", size=12)
+                pdf.cell(0, 8, txt="Categorical Statistics", ln=True)
+                pdf.set_font("Helvetica", size=9)
+                
+                for col in cat_df.columns:
+                    val_counts = data[col].value_counts(normalize=True).head(5) * 100
+                    stats_str = f"{col[:15]}: " + " | ".join([f"{k} ({v:.1f}%)" for k, v in val_counts.items()])
+                    # Fallback for long strings crashing the PDF
+                    if len(stats_str) > 100:
+                        stats_str = stats_str[:97] + "..."
+                    pdf.cell(0, 6, txt=stats_str, ln=True)
+                
+            # Advanced Stats (if toggled)
+            if include_skewness or include_kurtosis or include_variance:
+                pdf.ln(5)
+                pdf.set_font("Helvetica", style="B", size=12)
+                pdf.cell(0, 8, txt="Advanced Statistics", ln=True)
+                pdf.set_font("Helvetica", size=9)
+                
+                numeric_df = data.select_dtypes(include='number')
+                if not numeric_df.empty:
+                    adv_stats = {}
+                    if include_skewness:
+                        adv_stats['Skewness'] = numeric_df.skew().round(4)
+                    if include_kurtosis:
+                        adv_stats['Kurtosis'] = numeric_df.kurtosis().round(4)
+                    if include_variance:
+                        adv_stats['Variance'] = numeric_df.var().round(4)
+                    
+                    adv_df = pd.DataFrame(adv_stats).reset_index().rename(columns={'index': 'Column'})
+                    
+                    for idx, row in adv_df.iterrows():
+                        row_str = " | ".join([f"{col}: {val}" for col, val in zip(adv_df.columns, row.values)])
+                        pdf.cell(0, 6, txt=row_str, ln=True)
+                
+            pdf.ln(10)
+            
+            # Append saved plot
+            if "current_plot_bytes" in st.session_state:
+                pdf.add_page()
+                pdf.set_font("Helvetica", style="B", size=14)
+                pdf.cell(0, 10, txt=st.session_state.current_plot_title, ln=True, align='C')
+                pdf.ln(5)
+                
+                # Write bytes to temp file to load via FPDF
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp:
+                    tmp.write(st.session_state.current_plot_bytes)
+                    tmp_path = tmp.name
+                    
+                pdf.image(tmp_path, x=15, w=180)
+                os.unlink(tmp_path)
+            
+            # Output PDF
+            pdf_bytes = bytes(pdf.output())
+            b64 = base64.b64encode(pdf_bytes).decode()
+            href = f'<a href="data:application/pdf;base64,{b64}" download="alethelyte_report.pdf">✅ Click here to download your PDF Report</a>'
+            st.sidebar.markdown(href, unsafe_allow_html=True)
+
 
 # --- LLM Chat Interface ---
 st.divider()

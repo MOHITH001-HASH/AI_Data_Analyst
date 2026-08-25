@@ -1,409 +1,74 @@
-# AI Data Analyst Application
+# Alethelyte
 
-## Overview
+**Alethelyte** is a robust, full-stack data analysis and visualization platform. Engineered for secure, multi-tenant environments, the application leverages a "Bring Your Own Key" (BYOK) architecture to ensure isolated credential management and data privacy. 
 
-The AI Data Analyst Application is an intelligent web-based data analytics platform developed using Python and Streamlit. The application enables users to upload CSV files or SQLite databases and analyze them using natural language queries. It combines traditional data analysis techniques with Generative AI to simplify the process of extracting insights from structured datasets.
+The platform allows users to ingest tabular data, perform automated statistical analysis, execute natural language queries via LLM integration, and export comprehensive reports.
 
-The system performs data cleaning, statistical analysis, descriptive summaries, and interactive visualizations. It integrates the Google Gemini API to convert user queries into executable Python code, allowing users to perform advanced analysis without writing SQL or Python code. To improve reliability, the application includes a Pandas-based fallback mechanism that provides analytical results even when the AI service is unavailable.
+## System Architecture
 
----
+The system is designed with a monolithic front-end/back-end hybrid architecture using Python, strictly adhering to clean code principles and data isolation.
 
-# Objectives
+*   **Presentation Layer:** Python-based reactive UI. State management is strictly isolated per session using internal session state tracking, preventing data bleed between concurrent users.
+*   **Data Processing Engine:** Utilizes Pandas for highly optimized, vectorized operations. The engine supports numerical aggregation, categorical frequency mapping, and multi-dataset JOIN operations (Inner, Outer, Left, Right).
+*   **Storage & Persistence:** 
+    *   **User State:** SQLite relational database managing user credentials (SHA-256 hashed), subscription tiers, and token allocations.
+    *   **Transient Data:** Uploaded CSV files and database queries are processed in-memory. No raw user data is permanently stored on the host server, ensuring compliance with data privacy standards.
+*   **AI Integration Layer:** Connects to Large Language Models to route natural language queries against data schemas. The system intercepts and injects the user's personal API key at runtime to maintain zero-liability for the host infrastructure.
+*   **Export Engine:** Bypasses standard iframe and CORS restrictions by utilizing raw Base64 HTML Data URIs for exporting OpenXML (Excel) and PDF reports directly to the client.
 
-- Develop an intelligent data analysis platform for structured datasets.
-- Allow users to analyze datasets using natural language.
-- Support both CSV files and SQLite databases.
-- Provide automated data cleaning and preprocessing.
-- Generate statistical summaries and descriptive analytics.
-- Visualize data through interactive charts.
-- Ensure continuous functionality through a Pandas-based fallback system.
+## Core Features
 
----
+*   **Bring Your Own Key (BYOK) Security:** Zero hardcoded API keys. Users supply their own credentials via an encrypted session profile.
+*   **Automated Statistical Analysis:** Real-time generation of numerical metrics (Mean, Median, Standard Deviation, Min, Max, Missing Values) and categorical frequency distributions.
+*   **Dynamic Data Visualizations:** Integrated statistical data visualization libraries for dynamic chart generation (Bar, Line, Scatter, Histogram, Boxplot) based on user-selected axes.
+*   **Multi-Dataset Merging:** SQL-style data joining capabilities directly within the client interface.
+*   **Automated Reporting:** Single-click generation of comprehensive PDF and Excel reports containing schemas, statistical summaries, and visual plots.
 
-# Features
+## Prerequisites
 
-## Data Upload
+To run this application locally, ensure the following dependencies are installed on your host machine:
 
-- Upload CSV datasets.
-- Upload SQLite database files.
-- Read and process structured data automatically.
+*   Python 3.9 or higher
+*   pip (Python package installer)
+*   git
 
-## Data Cleaning
+## Local Installation and Execution
 
-- Detect duplicate records.
-- Remove duplicate entries.
-- Detect missing values.
-- Replace missing numerical values using mean imputation.
+Follow these steps to deploy the application on your local development server.
 
-## Data Preview
-
-- Display the first five records of the uploaded dataset.
-- Allow users to verify dataset structure before analysis.
-
-## Statistical Analysis
-
-Generate descriptive statistics including:
-
-- Count
-- Mean
-- Median
-- Mode
-- Standard Deviation
-- Variance
-- Minimum Value
-- Maximum Value
-- Quartiles
-
-## Data Visualization
-
-Generate visual representations of the uploaded dataset including:
-
-- Histograms
-- Bar Charts
-- Statistical Distribution Graphs
-
-(Future versions can include Heatmaps, Scatter Plots, Box Plots, Line Charts, and Pie Charts.)
-
-## AI Powered Query Processing
-
-Users can ask questions such as:
-
-- What is the total sales?
-- Show average profit.
-- Find the highest revenue.
-- Display top performing products.
-
-The application converts these natural language queries into executable Python code using Google Gemini.
-
-## Pandas Fallback Engine
-
-If the AI model becomes unavailable because of quota limits, API errors, or network failures, the application automatically switches to a Pandas-based analytical engine to answer common statistical queries.
-
----
-
-# System Workflow
-
-```
-User Uploads Dataset
-        │
-        ▼
-Read CSV / SQLite Database
-        │
-        ▼
-Data Cleaning
-        │
-        ▼
-Data Preview
-        │
-        ▼
-Statistical Analysis
-        │
-        ▼
-Data Visualization
-        │
-        ▼
-Natural Language Query
-        │
-        ▼
-Google Gemini API
-        │
-        ▼
-Generated Python Analysis Code
-        │
-        ▼
-Execute Code Safely
-        │
-        ▼
-Display Results
-```
-
----
-
-# Technologies Used
-
-## Programming Language
-
-- Python
-
-## Framework
-
-- Streamlit
-
-## Libraries
-
-### Pandas
-
-Used for:
-
-- Reading CSV files
-- Reading SQLite query results
-- Data cleaning
-- Data preprocessing
-- Data manipulation
-- Statistical analysis
-- DataFrame operations
-
-### SQLite3
-
-Used for:
-
-- Connecting to SQLite databases
-- Executing SQL queries
-- Reading database tables
-- Loading database records into DataFrames
-
-### Google Gemini API
-
-Used for:
-
-- Natural language processing
-- AI-assisted code generation
-- Dynamic data analysis
-- Query interpretation
-
-### Matplotlib
-
-Used for:
-
-- Histogram generation
-- Bar chart generation
-- Plot rendering
-- Visualization output
-
-### Seaborn
-
-Used for:
-
-- Statistical visualizations
-- Distribution plots
-- Enhanced graphical representation
-
-### NumPy
-
-Used for:
-
-- Numerical computations
-- Mathematical operations
-- Supporting statistical calculations
-
----
-
-# Project Architecture
-
-```
-                User
-                  │
-                  ▼
-           Streamlit Interface
-                  │
-      ┌───────────┴───────────┐
-      │                       │
-      ▼                       ▼
- CSV Dataset             SQLite Database
-      │                       │
-      └───────────┬───────────┘
-                  ▼
-             Pandas DataFrame
-                  │
-        ┌─────────┼─────────┐
-        │         │         │
-        ▼         ▼         ▼
- Cleaning   Statistics  Visualization
-                  │
-                  ▼
-          User Natural Language Query
-                  │
-                  ▼
-         Google Gemini API
-                  │
-                  ▼
-      Generated Python Analysis Code
-                  │
-                  ▼
-          Secure Code Execution
-                  │
-                  ▼
-         Display Results to User
-```
-
----
-
-# Modules
-
-## User Interface Module
-
-Responsible for:
-
-- File uploads
-- User interactions
-- Displaying tables
-- Displaying charts
-- Displaying AI responses
-
-Technology Used:
-
-- Streamlit
-
----
-
-## Data Processing Module
-
-Responsible for:
-
-- Reading datasets
-- Cleaning data
-- Data manipulation
-- Statistical computations
-
-Technology Used:
-
-- Pandas
-- NumPy
-
----
-
-## Database Module
-
-Responsible for:
-
-- Connecting SQLite databases
-- Reading database tables
-- Executing SQL queries
-
-Technology Used:
-
-- SQLite3
-
----
-
-## AI Processing Module
-
-Responsible for:
-
-- Receiving user questions
-- Understanding natural language
-- Generating executable Python code
-
-Technology Used:
-
-- Google Gemini API
-
----
-
-## Visualization Module
-
-Responsible for:
-
-- Histogram generation
-- Bar chart generation
-- Statistical visualizations
-
-Technology Used:
-
-- Matplotlib
-- Seaborn
-
----
-
-# Challenges Faced
-
-- Handling CSV files with different encodings.
-- Supporting both CSV and SQLite within a single application.
-- Executing AI-generated Python code safely.
-- Managing API failures and quota limitations.
-- Providing reliable fallback analysis using Pandas.
-- Maintaining a simple and user-friendly interface.
-
----
-
-# Future Enhancements
-
-- Correlation Heatmaps
-- Scatter Plots
-- Box Plots
-- Line Charts
-- Pie Charts
-- Automatic Dashboard Generation
-- PDF Report Generation
-- Export Analytical Reports
-- Multi-file Analysis
-- Cloud Database Support
-- Role-based Authentication
-- Interactive Dashboard Filters
-
----
-
-# Installation
-
-## Clone the Repository
-
+**1. Clone the Repository**
+Navigate to your desired directory and clone the project codebase.
 ```bash
-git clone https://github.com/your-username/AI-Data-Analyst.git
+git clone https://github.com/your-username/Alethelyte.git
+cd Alethelyte
 ```
 
-## Navigate to the Project
-
+**2. Create a Virtual Environment (Recommended)**
+Isolate the project dependencies by creating a Python virtual environment.
 ```bash
-cd AI-Data-Analyst
+python -m venv venv
+source venv/bin/activate  # On Windows use: venv\Scripts\activate
 ```
 
-## Install Dependencies
-
+**3. Install Dependencies**
+Install the required packages from the dependency manifest.
 ```bash
 pip install -r requirements.txt
 ```
 
-## Run the Application
-
+**4. Execute the Application**
+Initialize the local server.
 ```bash
 streamlit run app.py
 ```
 
----
+**5. Access the Platform**
+Upon successful initialization, the terminal will output a local URL (typically http://localhost:8501). Open this URL in your web browser. 
 
-# Requirements
+## System Scalability and Future Roadmap
 
-```
-streamlit
-pandas
-numpy
-matplotlib
-seaborn
-google-genai
-```
+While the current iteration utilizes SQLite for embedded, zero-configuration deployment, the data access layer is strictly decoupled from the business logic. For enterprise scale-out, the architecture can be seamlessly migrated to:
 
----
-
-# Sample Dataset Support
-
-Supported file formats include:
-
-- CSV
-- SQLite Database
-
----
-
-# Skills Demonstrated
-
-- Python Programming
-- Data Analysis
-- Data Cleaning
-- Data Preprocessing
-- Statistical Analysis
-- Data Visualization
-- SQL
-- Database Integration
-- Streamlit Development
-- Artificial Intelligence Integration
-- Natural Language Processing
-- Prompt Engineering
-- API Integration
-- Exception Handling
-- Software Development
-- Problem Solving
-
----
-
-# Conclusion
-
-The AI Data Analyst Application demonstrates the integration of artificial intelligence with traditional data analytics techniques to provide an intuitive and efficient analytical platform. By combining Streamlit, Pandas, SQLite, Google Gemini API, Matplotlib, and Seaborn, the application enables users to perform advanced data analysis using natural language while maintaining reliability through a robust fallback mechanism. The project showcases practical skills in software development, AI integration, data engineering, statistical analysis, and visualization, making it suitable for academic, research, and professional data analytics use cases.
+*   **PostgreSQL / Cloud SQL:** For distributed, high-concurrency user management and ACID compliance across multiple nodes.
+*   **Cloud Storage / Data Lakes:** For durable storage and chunked processing of massive datasets bypassing single-node in-memory constraints.
+*   **Containerization:** The platform is natively compatible with Docker, allowing for immediate orchestration on Kubernetes or serverless containers like Google Cloud Run.

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: alethelyte-app
+    env: docker
+    plan: free
+    disk:
+      name: sqlite-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: API_KEY
+        sync: false # You will enter this securely in the Render Dashboard
