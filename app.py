@@ -372,7 +372,16 @@ with tab1:
         uploaded_file = st.file_uploader("Upload CSV", type=["csv"])
         if uploaded_file:
             if "csv_name" not in st.session_state or st.session_state.csv_name != uploaded_file.name:
-                st.session_state.active_data = pd.read_csv(uploaded_file)
+                try:
+                    st.session_state.active_data = pd.read_csv(
+                        BytesIO(uploaded_file.getvalue()),
+                        encoding="utf-8-sig",
+                     )
+                except UnicodeDecodeError:
+                    st.session_state.active_data = pd.read_csv(
+                        BytesIO(uploaded_file.getvalue()),
+                        encoding="cp1252",
+                    )
                 st.session_state.csv_name = uploaded_file.name
                 st.session_state.source_type = "CSV"
                 
